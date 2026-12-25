@@ -43,11 +43,22 @@ const INITIAL_STEP6 = {
   aadhaar_linked: 'Yes', dbt_enabled: 'Yes', passbook_doc: null,
 };
 
-const STORAGE_KEY = 'scholaro_eligibility_draft_v3';
+const BASE_STORAGE_KEY = 'scholaro_eligibility_draft_v3';
+
+const getDraftStorageKey = () => {
+  try {
+    const rawUser = localStorage.getItem('scholaro_user');
+    const u = rawUser ? JSON.parse(rawUser) : null;
+    const id = (u?.email || u?.id || '').toString().trim().toLowerCase();
+    return id ? `${BASE_STORAGE_KEY}__${id}` : BASE_STORAGE_KEY;
+  } catch {
+    return BASE_STORAGE_KEY;
+  }
+};
 
 const loadSavedDraft = () => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(getDraftStorageKey());
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -79,7 +90,7 @@ export const EligibilityProvider = ({ children }) => {
         ...customState,
         updatedAt: new Date().toISOString()
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(getDraftStorageKey(), JSON.stringify(payload));
       setLastSaved('Saved');
     } catch (e) {
       console.warn('Auto-save error:', e);
@@ -264,7 +275,7 @@ export const EligibilityProvider = ({ children }) => {
     setCurrentStep(1);
     setLastSaved(null);
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(getDraftStorageKey());
     } catch {}
   }, []);
 

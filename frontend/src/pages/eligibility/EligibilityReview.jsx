@@ -174,8 +174,14 @@ export default function EligibilityReview() {
     try {
       await studentService.submitEligibility(payload);
       setSuccess('Eligibility submitted successfully! Calculating your matched scholarships...');
-      // Clear persistent draft
-      try { localStorage.removeItem('scholaro_eligibility_draft_v3'); } catch {}
+      // Clear persistent draft for the current user
+      try {
+        const rawUser = localStorage.getItem('scholaro_user');
+        const u = rawUser ? JSON.parse(rawUser) : null;
+        const id = (u?.email || u?.id || '').toString().trim().toLowerCase();
+        if (id) localStorage.removeItem(`scholaro_eligibility_draft_v3__${id}`);
+        localStorage.removeItem('scholaro_eligibility_draft_v3');
+      } catch {}
       setTimeout(() => {
         navigate('/results');
       }, 1000);

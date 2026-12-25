@@ -481,7 +481,7 @@ export const clientStorage = {
         };
       }
 
-      const raw = localStorage.getItem('scholaro_eligibility_draft_v3');
+      const raw = localStorage.getItem(getUserStorageKey('scholaro_eligibility_draft_v3'));
       if (raw) {
         const d = JSON.parse(raw);
         const sectionsObj = {

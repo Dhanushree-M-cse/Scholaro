@@ -9,6 +9,7 @@
   cursor: pointer;
   transition: all var(--transition-fast);
   white-space: nowrap;
+  text-decoration: none;
   outline: none;
   user-select: none;
   gap: var(--space-2);

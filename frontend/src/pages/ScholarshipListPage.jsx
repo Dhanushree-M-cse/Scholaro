@@ -57,8 +57,8 @@ export default function ScholarshipListPage() {
 
   return (
     <div className="scholarships-page">
-      <PageHeader title="Explore Scholarships" />
       <div className="scholarships-container">
+        <PageHeader title="Explore Scholarships" />
         {error && <div className="mb-4"><Alert type="error" message={error} /></div>}
         {saveMessage && <div className="mb-4"><Alert type="success" message={saveMessage} /></div>}
         <div className="filters-bar">
