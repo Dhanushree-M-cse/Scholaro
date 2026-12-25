@@ -146,12 +146,68 @@ export const EligibilityProvider = ({ children }) => {
             semester: profile.academic.semester ? String(profile.academic.semester) : '',
             course_type: profile.academic.course_type || 'Government',
             college_location: profile.academic.college_location || '',
-            currently_studying: profile.academic.currently_studying ? 'Yes' : 'No',
+            currently_studying: profile.academic.currently_studying === 0 || profile.academic.currently_studying === 'No' ? 'No' : 'Yes',
             school_id_doc: profile.academic.school_id_doc || null,
             college_id_doc: profile.academic.college_id_doc || null,
           };
           setStep3Raw(hydratedStep3);
           saveToStorage({ step3: hydratedStep3 });
+        }
+
+        if (!currentSaved?.step4?.tenth_percentage && !currentSaved?.step4?.current_cgpa && profile.performance) {
+          const hydratedStep4 = {
+            ...INITIAL_STEP4,
+            tenth_percentage: profile.performance.tenth_percentage !== null && profile.performance.tenth_percentage !== undefined ? String(profile.performance.tenth_percentage) : '',
+            twelfth_percentage: profile.performance.twelfth_percentage !== null && profile.performance.twelfth_percentage !== undefined ? String(profile.performance.twelfth_percentage) : '',
+            current_cgpa: profile.performance.current_cgpa !== null && profile.performance.current_cgpa !== undefined ? String(profile.performance.current_cgpa) : '',
+            prev_sem_cgpa: profile.performance.prev_sem_cgpa !== null && profile.performance.prev_sem_cgpa !== undefined ? String(profile.performance.prev_sem_cgpa) : '',
+            has_backlogs: profile.performance.has_backlogs === 1 || profile.performance.has_backlogs === 'Yes' ? 'Yes' : 'No',
+            backlog_count: profile.performance.backlog_count !== null && profile.performance.backlog_count !== undefined ? String(profile.performance.backlog_count) : '0',
+            academic_year: profile.performance.academic_year || '2025-26',
+            achievements: profile.performance.achievements || '',
+            tenth_marksheet_doc: profile.performance.tenth_marksheet_doc || null,
+            twelfth_marksheet_doc: profile.performance.twelfth_marksheet_doc || null,
+            current_marksheet_doc: profile.performance.current_marksheet_doc || null,
+          };
+          setStep4Raw(hydratedStep4);
+          saveToStorage({ step4: hydratedStep4 });
+        }
+
+        if (!currentSaved?.step5?.annual_income && !currentSaved?.step5?.father_name && profile.financial) {
+          const hydratedStep5 = {
+            ...INITIAL_STEP5,
+            annual_income: profile.financial.annual_income !== null && profile.financial.annual_income !== undefined ? String(profile.financial.annual_income) : '',
+            income_cert_status: profile.financial.income_cert_status || 'Available',
+            father_name: profile.financial.father_name || '',
+            father_occupation: profile.financial.father_occupation || '',
+            father_income: profile.financial.father_income !== null && profile.financial.father_income !== undefined ? String(profile.financial.father_income) : '',
+            father_doc: profile.financial.father_doc || null,
+            mother_name: profile.financial.mother_name || '',
+            mother_occupation: profile.financial.mother_occupation || '',
+            mother_income: profile.financial.mother_income !== null && profile.financial.mother_income !== undefined ? String(profile.financial.mother_income) : '',
+            mother_doc: profile.financial.mother_doc || null,
+            family_size: profile.financial.family_size !== null && profile.financial.family_size !== undefined ? String(profile.financial.family_size) : '',
+            sibling_count: profile.financial.sibling_count !== null && profile.financial.sibling_count !== undefined ? String(profile.financial.sibling_count) : '0',
+            siblings_studying: profile.financial.siblings_studying !== null && profile.financial.siblings_studying !== undefined ? String(profile.financial.siblings_studying) : '0',
+            first_gen_graduate: profile.financial.first_gen_graduate === 1 || profile.financial.first_gen_graduate === 'Yes' ? 'Yes' : 'No',
+            income_cert_doc: profile.financial.income_cert_doc || null,
+          };
+          setStep5Raw(hydratedStep5);
+          saveToStorage({ step5: hydratedStep5 });
+        }
+
+        if (!currentSaved?.step6?.bank_name && !currentSaved?.step6?.account_holder_name && profile.bank) {
+          const hydratedStep6 = {
+            ...INITIAL_STEP6,
+            has_bank_account: profile.bank.has_bank_account === 0 || profile.bank.has_bank_account === 'No' ? 'No' : 'Yes',
+            account_holder_name: profile.bank.account_holder_name || '',
+            bank_name: profile.bank.bank_name || '',
+            aadhaar_linked: profile.bank.aadhaar_linked === 0 || profile.bank.aadhaar_linked === 'No' ? 'No' : 'Yes',
+            dbt_enabled: profile.bank.dbt_enabled === 0 || profile.bank.dbt_enabled === 'No' ? 'No' : 'Yes',
+            passbook_doc: profile.bank.passbook_doc || null,
+          };
+          setStep6Raw(hydratedStep6);
+          saveToStorage({ step6: hydratedStep6 });
         }
       })
       .catch(() => {

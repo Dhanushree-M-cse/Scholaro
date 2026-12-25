@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { studentService } from '../services/studentService';
+import { computeProfileCompletion } from '../services/clientStorage';
 import { Card, CardBody, CardHeader, Button, Loading, EmptyState, StatusBadge } from '../components';
 import './DashboardPage.css';
 
@@ -31,14 +32,15 @@ export default function DashboardPage() {
     if (typeof profile.profile_completion === 'number') {
       return Math.min(Math.max(Math.round(profile.profile_completion), 0), 100);
     }
-    let completed = 0;
-    if (profile.personal || profile.full_name) completed++;
-    if (profile.community) completed++;
-    if (profile.academic) completed++;
-    if (profile.performance) completed++;
-    if (profile.financial) completed++;
-    if (profile.bank) completed++;
-    return Math.round((completed / 6) * 100);
+    return computeProfileCompletion({
+      user: profile,
+      personal: profile.personal,
+      community: profile.community,
+      academic: profile.academic,
+      performance: profile.performance,
+      financial: profile.financial,
+      bank: profile.bank
+    });
   };
 
   if(loading) return <div className="p-8"><Loading /></div>;
@@ -90,7 +92,12 @@ export default function DashboardPage() {
                         <h4>{scholarship.name || res.name}</h4>
                         <p>{scholarship.provider || res.provider}</p>
                       </div>
-                      <StatusBadge status={res.is_eligible ? 'eligible' : 'pending'} label={res.is_eligible ? 'Eligible' : 'Potential Match'} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#059669' }}>
+                          {res.match_score ?? res.matchPercentage ?? 0}% Match
+                        </span>
+                        <StatusBadge status={res.is_eligible ? 'eligible' : 'pending'} label={res.is_eligible ? 'Eligible' : 'Potential Match'} />
+                      </div>
                     </div>
                   );
                 })}

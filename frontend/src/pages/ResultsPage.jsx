@@ -97,13 +97,17 @@ export default function ResultsPage() {
                         <div className="criteria-list">
                           <h4>Why You Match</h4>
                           <ul>
-                            {res.reasons && res.reasons.length > 0
-                              ? res.reasons.filter(r => r.includes('verified') || r.includes('met') || r.includes('matches')).map((r, i) => (
+                            {res.matched_reasons && res.matched_reasons.length > 0
+                              ? res.matched_reasons.map((r, i) => (
                                   <li key={i} className="text-success">✓ {r}</li>
                                 ))
-                              : res.matched_criteria.map((c, i) => (
-                                  <li key={i} className="text-success">✓ {c.replace(/_/g, ' ')}</li>
-                                ))}
+                              : res.reasons && res.reasons.length > 0
+                                ? res.reasons.filter(r => r.includes('verified') || r.includes('met') || r.includes('matches') || r.includes('confirmed') || r.includes('within') || r.includes('enabled') || r.includes('available')).map((r, i) => (
+                                    <li key={i} className="text-success">✓ {r}</li>
+                                  ))
+                                : res.matched_criteria.map((c, i) => (
+                                    <li key={i} className="text-success">✓ {c.replace(/_/g, ' ')}</li>
+                                  ))}
                           </ul>
                         </div>
                       )}
@@ -111,9 +115,13 @@ export default function ResultsPage() {
                         <div className="criteria-list">
                           <h4>Unmet Criteria</h4>
                           <ul>
-                            {res.unmet_criteria.map((c, i) => (
-                              <li key={i} className="text-warning">! {c.replace(/_/g, ' ')}</li>
-                            ))}
+                            {res.unmet_reasons && res.unmet_reasons.length > 0
+                              ? res.unmet_reasons.map((r, i) => (
+                                  <li key={i} className="text-warning">! {r}</li>
+                                ))
+                              : res.unmet_criteria.map((c, i) => (
+                                  <li key={i} className="text-warning">! {c.replace(/_/g, ' ')}</li>
+                                ))}
                           </ul>
                         </div>
                       )}

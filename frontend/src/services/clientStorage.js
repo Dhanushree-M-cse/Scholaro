@@ -178,6 +178,60 @@ export const VERIFIED_SCHOLARSHIPS = [
   }
 ];
 
+const hasText = (v) => v !== null && v !== undefined && String(v).trim() !== '';
+const hasNum = (v) => v !== null && v !== undefined && String(v).trim() !== '' && !isNaN(Number(v));
+const isYes = (v) => v === 1 || v === '1' || v === true || String(v).trim().toLowerCase() === 'yes';
+const isNo = (v) => v === 0 || v === '0' || v === false || String(v).trim().toLowerCase() === 'no';
+
+const getCurrentUser = () => {
+  try {
+    const raw = localStorage.getItem('scholaro_user');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const getUserStorageKey = (base) => {
+  const u = getCurrentUser();
+  const id = (u?.email || u?.id || '').toString().trim().toLowerCase();
+  return id ? `${base}__${id}` : base;
+};
+
+export const computeProfileCompletion = ({ personal, community, academic, performance, financial, bank, user } = {}) => {
+  let completed = 0;
+
+  // Step 1: Personal
+  if ((hasText(user?.full_name) || hasText(personal?.full_name)) && hasText(personal?.dob) && hasText(personal?.gender)) {
+    completed++;
+  }
+  // Step 2: Community & Residence
+  if (hasText(community?.community) && (community?.country !== 'India' || (hasText(community?.state) && hasText(community?.district)))) {
+    completed++;
+  }
+  // Step 3: Academic
+  const isSchool = academic?.student_type === 'school';
+  if (isSchool
+    ? (hasText(academic?.school_name) && hasText(academic?.class_standard))
+    : (hasText(academic?.institution) && hasText(academic?.course) && hasText(academic?.branch))) {
+    completed++;
+  }
+  // Step 4: Performance
+  if (hasNum(performance?.tenth_percentage) || hasNum(performance?.twelfth_percentage) || hasNum(performance?.current_cgpa)) {
+    completed++;
+  }
+  // Step 5: Financial
+  if (hasNum(financial?.annual_income) && hasText(financial?.father_name) && hasText(financial?.mother_name)) {
+    completed++;
+  }
+  // Step 6: Bank
+  if (isNo(bank?.has_bank_account) || (isYes(bank?.has_bank_account) && hasText(bank?.account_holder_name) && hasText(bank?.bank_name))) {
+    completed++;
+  }
+
+  return Math.round((completed / 6) * 100);
+};
+
 export function runMatchingEngine(profile = {}) {
   const pPersonal = profile.personal || profile.step1 || {};
   const pCommunity = profile.community || profile.step2 || {};
@@ -188,15 +242,18 @@ export function runMatchingEngine(profile = {}) {
 
   const isSchool = pAcademic.student_type === 'school';
   const educationLevel = (isSchool ? 'school' : (pAcademic.education_level || 'undergraduate')).toLowerCase();
-  const userIncome = Number(pFinancial.annual_income || 0);
-  const user10th = Number(pPerformance.tenth_percentage || 0);
-  const user12th = Number(pPerformance.twelfth_percentage || 0);
-  const userGender = pPersonal.gender || '';
-  const userCommunity = pCommunity.community || '';
-  const isTnResident = pCommunity.tn_resident === 1 || pCommunity.tn_resident === 'Yes' || (pCommunity.state || '').toLowerCase() === 'tamil nadu';
-  const isFirstGen = pFinancial.first_gen_graduate === 1 || pFinancial.first_gen_graduate === 'Yes';
-  const hasBank = pBank.has_bank_account === 1 || pBank.has_bank_account === 'Yes';
-  const hasDbt = pBank.dbt_enabled === 1 || pBank.dbt_enabled === 'Yes';
+  const hasIncome = hasNum(pFinancial.annual_income);
+  const userIncome = hasIncome ? Number(pFinancial.annual_income) : NaN;
+  const user10th = hasNum(pPerformance.tenth_percentage)
+    ? Number(pPerformance.tenth_percentage)
+    : (isSchool && hasNum(pPerformance.current_cgpa) ? Number(pPerformance.current_cgpa) : NaN);
+  const user12th = hasNum(pPerformance.twelfth_percentage) ? Number(pPerformance.twelfth_percentage) : NaN;
+  const userGender = String(pPersonal.gender || '').trim();
+  const userCommunity = String(pCommunity.community || '').trim().toUpperCase();
+  const isTnResident = isYes(pCommunity.tn_resident) || String(pCommunity.state || '').trim().toLowerCase() === 'tamil nadu';
+  const isFirstGen = isYes(pFinancial.first_gen_graduate);
+  const hasBank = isYes(pBank.has_bank_account);
+  const hasDbt = isYes(pBank.dbt_enabled);
 
   return VERIFIED_SCHOLARSHIPS.map(sch => {
     const c = sch.criteria || {};
@@ -205,6 +262,8 @@ export function runMatchingEngine(profile = {}) {
     const matched = [];
     const unmet = [];
     const reasons = [];
+    const matched_reasons = [];
+    const unmet_reasons = [];
     let isEligible = true;
 
     const check = (condition, name, passMsg, failMsg) => {
@@ -213,9 +272,11 @@ export function runMatchingEngine(profile = {}) {
         metCriteria++;
         matched.push(name);
         reasons.push(passMsg);
+        matched_reasons.push(passMsg);
       } else {
         unmet.push(name);
         reasons.push(failMsg);
+        unmet_reasons.push(failMsg);
         isEligible = false;
       }
     };
@@ -230,36 +291,56 @@ export function runMatchingEngine(profile = {}) {
     }
 
     if (c.community) {
-      const comms = c.community.split(',').map(s => s.trim().toLowerCase());
-      check(comms.includes(userCommunity.toLowerCase()) || comms.includes('all'), 'community', `Community (${userCommunity || 'General'}) matches criteria`, `Community must be: ${c.community}`);
+      const comms = c.community.split(',').map(s => s.trim().toUpperCase());
+      const commMatches = comms.includes(userCommunity)
+        || comms.includes('ALL')
+        || (userCommunity === 'DNC' && (comms.includes('BC') || comms.includes('MBC') || comms.includes('DNC')));
+      check(commMatches, 'community', `Community (${userCommunity || 'Not specified'}) matches criteria`, `Community must be one of: ${c.community}`);
     }
 
     if (c.gender) {
       check(c.gender.toLowerCase() === userGender.toLowerCase(), 'gender', `Gender (${userGender}) matches scheme criteria`, `Open exclusively to ${c.gender} candidates`);
     }
 
-    if (c.max_annual_income) {
-      check(userIncome > 0 && userIncome <= c.max_annual_income, 'annual_income', `Annual family income (₹${userIncome.toLocaleString()}) within prescribed limit (₹${c.max_annual_income.toLocaleString()})`, `Family income exceeds limit of ₹${c.max_annual_income.toLocaleString()}`);
+    if (c.max_annual_income !== null && c.max_annual_income !== undefined) {
+      check(
+        hasIncome && userIncome <= Number(c.max_annual_income),
+        'annual_income',
+        `Annual family income (₹${userIncome.toLocaleString('en-IN')}) within limit (₹${Number(c.max_annual_income).toLocaleString('en-IN')})`,
+        hasIncome
+          ? `Family income (₹${userIncome.toLocaleString('en-IN')}) exceeds limit of ₹${Number(c.max_annual_income).toLocaleString('en-IN')}`
+          : `Annual family income must not exceed ₹${Number(c.max_annual_income).toLocaleString('en-IN')}`
+      );
     }
 
-    if (c.min_tenth_pct) {
-      check(user10th >= c.min_tenth_pct, 'tenth_percentage', `10th marks (${user10th}%) meets minimum requirement (${c.min_tenth_pct}%)`, `10th percentage must be at least ${c.min_tenth_pct}%`);
+    if (c.min_tenth_pct !== null && c.min_tenth_pct !== undefined) {
+      check(
+        !isNaN(user10th) && user10th >= Number(c.min_tenth_pct),
+        'tenth_percentage',
+        `10th marks (${user10th}%) meets minimum requirement (${c.min_tenth_pct}%)`,
+        `10th percentage must be at least ${c.min_tenth_pct}%`
+      );
     }
 
-    if (c.min_twelfth_pct && !isSchool) {
-      check(user12th >= c.min_twelfth_pct, 'twelfth_percentage', `12th marks (${user12th}%) meets minimum requirement (${c.min_twelfth_pct}%)`, `12th percentage must be at least ${c.min_twelfth_pct}%`);
+    if (c.min_twelfth_pct !== null && c.min_twelfth_pct !== undefined && !isSchool) {
+      check(
+        !isNaN(user12th) && user12th >= Number(c.min_twelfth_pct),
+        'twelfth_percentage',
+        `12th marks (${user12th}%) meets minimum requirement (${c.min_twelfth_pct}%)`,
+        `12th percentage must be at least ${c.min_twelfth_pct}%`
+      );
     }
 
     if (c.first_gen_required) {
-      check(isFirstGen, 'first_gen_graduate', 'First-generation graduate status confirmed', 'Applicant must be a First Generation Graduate');
+      check(isFirstGen, 'first_gen_graduate', 'First-generation graduate status verified', 'Applicant must be a First Generation Graduate');
     }
 
     if (c.bank_account_required) {
-      check(hasBank, 'bank_account', 'Active bank account available', 'Active bank account required');
+      check(hasBank, 'bank_account', 'Active bank account verified', 'Active bank account required');
     }
 
     if (c.dbt_required) {
-      check(hasDbt, 'dbt_enabled', 'Direct Benefit Transfer (DBT) enabled', 'Aadhaar-seeded bank account with DBT required');
+      check(hasDbt, 'dbt_enabled', 'Direct Benefit Transfer (DBT) verified', 'Aadhaar-seeded bank account with DBT required');
     }
 
     const matchScore = totalCriteria > 0 ? Math.round((metCriteria / totalCriteria) * 100) : 100;
@@ -283,6 +364,8 @@ export function runMatchingEngine(profile = {}) {
       match_score: matchScore,
       matched_criteria: matched,
       unmet_criteria: unmet,
+      matched_reasons,
+      unmet_reasons,
       reasons: reasons
     };
   }).sort((a, b) => b.match_score - a.match_score);
@@ -354,46 +437,58 @@ export const clientStorage = {
   // Profile & Eligibility
   getProfile() {
     try {
-      let currentUser = null;
-      try {
-        const uRaw = localStorage.getItem('scholaro_user');
-        if (uRaw) currentUser = JSON.parse(uRaw);
-      } catch {}
+      const currentUser = getCurrentUser();
+      const submittedKey = getUserStorageKey('scholaro_submitted_profile');
+      const submittedRaw = localStorage.getItem(submittedKey);
 
-      const submittedRaw = localStorage.getItem('scholaro_submitted_profile');
       if (submittedRaw) {
         const p = JSON.parse(submittedRaw);
-        const sections = [p.personal, p.community, p.academic, p.performance, p.financial, p.bank].filter(Boolean).length;
-        return {
-          full_name: p.personal?.full_name || currentUser?.full_name || '',
-          email: p.personal?.email || currentUser?.email || '',
-          mobile: p.personal?.mobile || currentUser?.mobile || '',
+        const sectionsObj = {
+          user: currentUser,
           personal: p.personal || null,
           community: p.community || null,
           academic: p.academic || null,
           performance: p.performance || null,
           financial: p.financial || null,
           bank: p.bank || null,
-          profile_completion: Math.round((sections / 6) * 100)
+        };
+        return {
+          full_name: p.personal?.full_name || currentUser?.full_name || '',
+          email: p.personal?.email || currentUser?.email || '',
+          mobile: p.personal?.mobile || currentUser?.mobile || '',
+          personal: sectionsObj.personal,
+          community: sectionsObj.community,
+          academic: sectionsObj.academic,
+          performance: sectionsObj.performance,
+          financial: sectionsObj.financial,
+          bank: sectionsObj.bank,
+          profile_completion: computeProfileCompletion(sectionsObj)
         };
       }
 
       const raw = localStorage.getItem('scholaro_eligibility_draft_v3');
       if (raw) {
         const d = JSON.parse(raw);
-        const has = (obj) => obj && Object.values(obj).some(v => v !== '' && v !== null && v !== undefined);
-        const sections = [d.step1, d.step2, d.step3, d.step4, d.step5, d.step6].filter(has).length;
-        return {
-          full_name: d.step1?.full_name || currentUser?.full_name || '',
-          email: d.step1?.email || currentUser?.email || '',
-          mobile: d.step1?.mobile || currentUser?.mobile || '',
+        const sectionsObj = {
+          user: currentUser,
           personal: d.step1 || null,
           community: d.step2 || null,
           academic: d.step3 || null,
           performance: d.step4 || null,
           financial: d.step5 || null,
           bank: d.step6 || null,
-          profile_completion: Math.round((sections / 6) * 100)
+        };
+        return {
+          full_name: d.step1?.full_name || currentUser?.full_name || '',
+          email: d.step1?.email || currentUser?.email || '',
+          mobile: d.step1?.mobile || currentUser?.mobile || '',
+          personal: sectionsObj.personal,
+          community: sectionsObj.community,
+          academic: sectionsObj.academic,
+          performance: sectionsObj.performance,
+          financial: sectionsObj.financial,
+          bank: sectionsObj.bank,
+          profile_completion: computeProfileCompletion(sectionsObj)
         };
       }
 
@@ -417,37 +512,39 @@ export const clientStorage = {
   saveEligibility(payload) {
     const matches = runMatchingEngine(payload);
     try {
-      localStorage.setItem('scholaro_submitted_profile', JSON.stringify(payload));
-      localStorage.setItem('scholaro_matched_results', JSON.stringify(matches));
+      const submittedKey = getUserStorageKey('scholaro_submitted_profile');
+      const resultsKey = getUserStorageKey('scholaro_matched_results');
+      localStorage.setItem(submittedKey, JSON.stringify(payload));
+      localStorage.setItem(resultsKey, JSON.stringify(matches));
     } catch {}
     return matches;
   },
   getResults() {
     try {
-      const raw = localStorage.getItem('scholaro_matched_results');
-      if (raw) return JSON.parse(raw);
-      // Fallback: calculate from current draft
-      const profile = this.getProfile();
-      if (profile) {
-        const matches = runMatchingEngine(profile);
-        localStorage.setItem('scholaro_matched_results', JSON.stringify(matches));
+      const resultsKey = getUserStorageKey('scholaro_matched_results');
+      const submittedKey = getUserStorageKey('scholaro_submitted_profile');
+      const raw = localStorage.getItem(resultsKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+      // Recalculate ONLY if user has actually submitted their profile
+      const submittedRaw = localStorage.getItem(submittedKey);
+      if (submittedRaw) {
+        const submitted = JSON.parse(submittedRaw);
+        const matches = runMatchingEngine(submitted);
+        localStorage.setItem(resultsKey, JSON.stringify(matches));
         return matches;
       }
     } catch {}
-    // Default: return all verified scholarships scored with default college student criteria
-    return runMatchingEngine({
-      community: { tn_resident: 'Yes', community: 'BC' },
-      academic: { student_type: 'college', education_level: 'undergraduate' },
-      financial: { annual_income: 150000 },
-      performance: { tenth_percentage: 85, twelfth_percentage: 82 },
-      bank: { has_bank_account: 'Yes', dbt_enabled: 'Yes' }
-    });
+    // No fake default scores before the student completes their eligibility check
+    return [];
   },
 
   // Saved Bookmarks
   getSaved() {
     try {
-      const raw = localStorage.getItem('scholaro_saved_scholarships');
+      const raw = localStorage.getItem(getUserStorageKey('scholaro_saved_scholarships'));
       return raw ? JSON.parse(raw) : [];
     } catch {
       return [];
@@ -458,14 +555,14 @@ export const clientStorage = {
     const target = VERIFIED_SCHOLARSHIPS.find(s => s.id === Number(id));
     if (target && !saved.find(s => s.id === target.id)) {
       saved.push(target);
-      try { localStorage.setItem('scholaro_saved_scholarships', JSON.stringify(saved)); } catch {}
+      try { localStorage.setItem(getUserStorageKey('scholaro_saved_scholarships'), JSON.stringify(saved)); } catch {}
     }
     return { success: true };
   },
   unsaveScholarship(id) {
     let saved = this.getSaved();
     saved = saved.filter(s => s.id !== Number(id) && s.scholarship_id !== Number(id));
-    try { localStorage.setItem('scholaro_saved_scholarships', JSON.stringify(saved)); } catch {}
+    try { localStorage.setItem(getUserStorageKey('scholaro_saved_scholarships'), JSON.stringify(saved)); } catch {}
     return { success: true };
   }
 };

@@ -12,6 +12,45 @@ const ALLOWED_COLUMNS = {
   student_bank: ['has_bank_account', 'account_holder_name', 'bank_name', 'aadhaar_linked', 'dbt_enabled', 'passbook_doc']
 };
 
+const hasText = (v) => v !== null && v !== undefined && String(v).trim() !== '';
+const hasNum = (v) => v !== null && v !== undefined && String(v).trim() !== '' && !isNaN(Number(v));
+
+const computeProfileCompletion = ({ user, personal, community, academic, performance, financial, bank }) => {
+  let completed = 0;
+
+  // Step 1: Personal
+  if ((hasText(user?.full_name) || hasText(personal?.full_name)) && hasText(personal?.dob) && hasText(personal?.gender)) {
+    completed++;
+  }
+  // Step 2: Community & Residence
+  if (hasText(community?.community) && (community?.country !== 'India' || (hasText(community?.state) && hasText(community?.district)))) {
+    completed++;
+  }
+  // Step 3: Academic
+  const isSchool = academic?.student_type === 'school';
+  if (isSchool
+    ? (hasText(academic?.school_name) && hasText(academic?.class_standard))
+    : (hasText(academic?.institution) && hasText(academic?.course) && hasText(academic?.branch))) {
+    completed++;
+  }
+  // Step 4: Performance
+  if (hasNum(performance?.tenth_percentage) || hasNum(performance?.twelfth_percentage) || hasNum(performance?.current_cgpa)) {
+    completed++;
+  }
+  // Step 5: Financial
+  if (hasNum(financial?.annual_income) && hasText(financial?.father_name) && hasText(financial?.mother_name)) {
+    completed++;
+  }
+  // Step 6: Bank
+  const hasBank = bank?.has_bank_account === 1 || bank?.has_bank_account === true || String(bank?.has_bank_account).toLowerCase() === 'yes';
+  const bankDeclined = bank?.has_bank_account === 0 || bank?.has_bank_account === false || String(bank?.has_bank_account).toLowerCase() === 'no';
+  if (bankDeclined || (hasBank && hasText(bank?.account_holder_name) && hasText(bank?.bank_name))) {
+    completed++;
+  }
+
+  return Math.round((completed / 6) * 100);
+};
+
 const getProfile = async (req, res, next) => {
   try {
     const userId = req.user.id;
@@ -27,24 +66,31 @@ const getProfile = async (req, res, next) => {
     const [financial] = await pool.query('SELECT * FROM student_financial WHERE user_id = ?', [userId]);
     const [bank] = await pool.query('SELECT * FROM student_bank WHERE user_id = ?', [userId]);
     
-    let completedSections = 0;
-    if (students.length) completedSections++;
-    if (community.length) completedSections++;
-    if (academic.length) completedSections++;
-    if (performance.length) completedSections++;
-    if (financial.length) completedSections++;
-    if (bank.length) completedSections++;
+    const personalObj = students.length ? students[0] : null;
+    const communityObj = community.length ? community[0] : null;
+    const academicObj = academic.length ? academic[0] : null;
+    const performanceObj = performance.length ? performance[0] : null;
+    const financialObj = financial.length ? financial[0] : null;
+    const bankObj = bank.length ? bank[0] : null;
     
-    const profile_completion = Math.round((completedSections / 6) * 100);
+    const profile_completion = computeProfileCompletion({
+      user,
+      personal: personalObj,
+      community: communityObj,
+      academic: academicObj,
+      performance: performanceObj,
+      financial: financialObj,
+      bank: bankObj
+    });
     
     const profile = {
       ...user,
-      personal: students.length ? students[0] : null,
-      community: community.length ? community[0] : null,
-      academic: academic.length ? academic[0] : null,
-      performance: performance.length ? performance[0] : null,
-      financial: financial.length ? financial[0] : null,
-      bank: bank.length ? bank[0] : null,
+      personal: personalObj,
+      community: communityObj,
+      academic: academicObj,
+      performance: performanceObj,
+      financial: financialObj,
+      bank: bankObj,
       profile_completion
     };
     

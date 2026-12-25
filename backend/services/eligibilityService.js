@@ -204,6 +204,15 @@ const calculateEligibility = async (userId, pool) => {
         'Bank account verified'
       );
     }
+
+    if (criteria.dbt_required) {
+      check(
+        profile.bank.dbt_enabled === 1,
+        'dbt_required',
+        'Aadhaar-seeded bank account with DBT is required',
+        'Direct Benefit Transfer (DBT) verified'
+      );
+    }
     
     if (criteria.gender) {
       const genders = criteria.gender.split(',').map(s => s.trim().toLowerCase());

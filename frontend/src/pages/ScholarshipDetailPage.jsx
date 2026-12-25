@@ -13,7 +13,9 @@ export default function ScholarshipDetailPage() {
   
   const [scholarship, setScholarship] = useState(null);
   const [matchScore, setMatchScore] = useState(location.state?.matchScore ?? null);
-  const [isEligible, setIsEligible] = useState(location.state?.isEligible ?? true);
+  const [isEligible, setIsEligible] = useState(
+    location.state?.isEligible !== undefined ? location.state.isEligible : null
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -30,22 +32,32 @@ export default function ScholarshipDetailPage() {
 
         // If matchScore wasn't passed via location state, try fetching student results
         if (location.state?.matchScore === undefined) {
-          studentService.getResults()
-            .then((results) => {
-              if (!isMounted || !Array.isArray(results)) return;
-              const match = results.find(
-                (r) => String(r.id) === String(id) || String(r.scholarship_id) === String(id) || String(r.scholarship?.id) === String(id)
-              );
-              if (match) {
-                setMatchScore(match.match_score ?? match.matchPercentage ?? 100);
-                setIsEligible(match.is_eligible ?? true);
-              } else {
-                setMatchScore(100);
-              }
-            })
-            .catch(() => {
-              if (isMounted) setMatchScore(100);
-            });
+          const token = localStorage.getItem('scholaro_token');
+          if (token) {
+            studentService.getResults()
+              .then((results) => {
+                if (!isMounted || !Array.isArray(results)) return;
+                const match = results.find(
+                  (r) => String(r.id) === String(id) || String(r.scholarship_id) === String(id) || String(r.scholarship?.id) === String(id)
+                );
+                if (match) {
+                  setMatchScore(match.match_score ?? match.matchPercentage ?? null);
+                  setIsEligible(match.is_eligible ?? null);
+                } else {
+                  setMatchScore(null);
+                  setIsEligible(null);
+                }
+              })
+              .catch(() => {
+                if (isMounted) {
+                  setMatchScore(null);
+                  setIsEligible(null);
+                }
+              });
+          } else {
+            setMatchScore(null);
+            setIsEligible(null);
+          }
         }
         setLoading(false);
       })
@@ -172,7 +184,8 @@ export default function ScholarshipDetailPage() {
     criteriaItems.push('Other Conditions');
   }
 
-  const finalMatchScore = matchScore !== null ? `${matchScore}%` : 'Match score unavailable';
+  const finalMatchScore = matchScore !== null ? `${matchScore}%` : '—';
+  const scoreSubtitle = matchScore !== null ? 'Match Score' : 'Check Eligibility';
 
   return (
     <div className="scholarship-detail-page">
@@ -189,9 +202,14 @@ export default function ScholarshipDetailPage() {
           <div className="header-left">
             <div className="badge-group">
               <span className="badge badge-level">{levelBadgeText}</span>
-              {isEligible && (
+              {isEligible === true && (
                 <span className="badge badge-eligible">
                   ELIGIBLE <span className="check-icon">✓</span>
+                </span>
+              )}
+              {isEligible === false && (
+                <span className="badge badge-level">
+                  POTENTIAL MATCH
                 </span>
               )}
             </div>
@@ -203,7 +221,7 @@ export default function ScholarshipDetailPage() {
             <div className="match-score-box">
               <div className="match-score-text">
                 <span className="score-num">{finalMatchScore}</span>
-                <span className="score-label">Match Score</span>
+                <span className="score-label">{scoreSubtitle}</span>
               </div>
               <div className="sparkle-circle" title="Compatibility Score">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="#059669">
