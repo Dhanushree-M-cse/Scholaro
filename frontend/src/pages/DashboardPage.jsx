@@ -20,22 +20,25 @@ export default function DashboardPage() {
           studentService.getResults().catch(() => [])
         ]);
         setProfile(profData);
-        setResults(resData);
+        setResults(Array.isArray(resData) ? resData : []);
       } catch(e) { } finally { setLoading(false); }
     };
     fetchData();
   }, []);
 
   const getCompletionPct = () => {
-    if(!profile) return 0;
-    let score = 0;
-    if(profile.full_name) score += 16.7;
-    if(profile.community) score += 16.7;
-    if(profile.education_level) score += 16.7;
-    if(profile.current_cgpa || profile.tenth_pct) score += 16.7;
-    if(profile.annual_income) score += 16.7;
-    if(profile.bank_account_available) score += 16.7;
-    return Math.min(Math.round(score), 100);
+    if (!profile) return 0;
+    if (typeof profile.profile_completion === 'number') {
+      return Math.min(Math.max(Math.round(profile.profile_completion), 0), 100);
+    }
+    let completed = 0;
+    if (profile.personal || profile.full_name) completed++;
+    if (profile.community) completed++;
+    if (profile.academic) completed++;
+    if (profile.performance) completed++;
+    if (profile.financial) completed++;
+    if (profile.bank) completed++;
+    return Math.round((completed / 6) * 100);
   };
 
   if(loading) return <div className="p-8"><Loading /></div>;
@@ -87,7 +90,7 @@ export default function DashboardPage() {
                         <h4>{scholarship.name || res.name}</h4>
                         <p>{scholarship.provider || res.provider}</p>
                       </div>
-                      <StatusBadge status={res.is_eligible ? 'success' : 'warning'} label={res.is_eligible ? 'Eligible' : 'Potential Match'} />
+                      <StatusBadge status={res.is_eligible ? 'eligible' : 'pending'} label={res.is_eligible ? 'Eligible' : 'Potential Match'} />
                     </div>
                   );
                 })}

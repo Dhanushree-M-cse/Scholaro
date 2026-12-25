@@ -34,7 +34,7 @@ export default function ScholarshipDetailPage() {
             .then((results) => {
               if (!isMounted || !Array.isArray(results)) return;
               const match = results.find(
-                (r) => String(r.id) === String(id) || String(r.scholarship?.id) === String(id)
+                (r) => String(r.id) === String(id) || String(r.scholarship_id) === String(id) || String(r.scholarship?.id) === String(id)
               );
               if (match) {
                 setMatchScore(match.match_score ?? match.matchPercentage ?? 100);
@@ -146,7 +146,10 @@ export default function ScholarshipDetailPage() {
   const criteria = scholarship.criteria || {};
   const criteriaItems = [];
   if (criteria.tn_resident_required) criteriaItems.push('Tamil Nadu Domicile / Residence');
-  if (scholarship.education_level) criteriaItems.push(`Course / Education Level (${scholarship.education_level.replace(/,/g, ', ')})`);
+  const formattedEducationLevel = Array.isArray(scholarship.education_level)
+    ? scholarship.education_level.join(', ')
+    : (typeof scholarship.education_level === 'string' ? scholarship.education_level.replace(/,/g, ', ') : '');
+  if (formattedEducationLevel) criteriaItems.push(`Course / Education Level (${formattedEducationLevel})`);
   if (criteria.min_tenth_pct || criteria.min_twelfth_pct || criteria.min_cgpa) {
     const perfParts = [];
     if (criteria.min_tenth_pct) perfParts.push(`10th: ${criteria.min_tenth_pct}%`);

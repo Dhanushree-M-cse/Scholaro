@@ -24,8 +24,8 @@ export default function AdminScholarshipFormPage() {
 
   useEffect(() => {
     if (isEdit) {
-      api.get(`/scholarships/${id}`).then(res => {
-        const d = res.data;
+      api.get(`/admin/scholarships/${id}`).then(res => {
+        const d = res.data || {};
         setFormData({
           name: d.name || '',
           provider: d.provider || '',
@@ -34,11 +34,11 @@ export default function AdminScholarshipFormPage() {
           official_url: d.official_url || '',
           application_url: d.application_url || d.official_url || '',
           active: d.is_active !== 0,
-          min_tenth_pct: d.criteria?.min_tenth_pct || '',
-          min_twelfth_pct: d.criteria?.min_twelfth_pct || '',
-          max_annual_income: d.criteria?.max_annual_income || ''
+          min_tenth_pct: d.criteria?.min_tenth_pct ?? '',
+          min_twelfth_pct: d.criteria?.min_twelfth_pct ?? '',
+          max_annual_income: d.criteria?.max_annual_income ?? ''
         });
-      }).catch(err => setError('Failed to load scholarship details.'));
+      }).catch(err => setError(err.customMessage || err.message || 'Failed to load scholarship details.'));
     }
   }, [id, isEdit]);
 

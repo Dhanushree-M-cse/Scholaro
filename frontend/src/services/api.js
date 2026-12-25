@@ -17,7 +17,7 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 10000,
+  timeout: 15000,
 });
 
 // Request Interceptor (attaches JWT token if stored)
@@ -59,8 +59,15 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
+    const reqUrl = originalRequest?.url || '';
+    const isAuthAttempt =
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/admin-login') ||
+      reqUrl.includes('/auth/register') ||
+      reqUrl.includes('/auth/refresh-token');
+
     // If 401 occurs and we haven't already retried this request, attempt automatic token refresh
-    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !originalRequest.url?.includes('/auth/login') && !originalRequest.url?.includes('/auth/refresh-token')) {
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthAttempt) {
       const currentToken = localStorage.getItem('scholaro_token');
       if (currentToken) {
         if (isRefreshing) {
@@ -106,29 +113,35 @@ api.interceptors.response.use(
             isRefreshing = false;
 
             return api(originalRequest);
-
           }
+
+          throw new Error('Token refresh did not return a new token.');
         } catch (refreshErr) {
           processQueue(refreshErr, null);
           isRefreshing = false;
-          // Refresh failed — clear invalid auth
+          // Refresh failed — clear invalid auth and notify AuthContext
           localStorage.removeItem('scholaro_token');
           localStorage.removeItem('scholaro_user');
           delete api.defaults.headers.common['Authorization'];
+          try {
+            window.dispatchEvent(new CustomEvent('scholaro_session_cleared'));
+          } catch {}
         }
       }
     }
 
-    // Handle error formatting
+    // Handle error formatting while preserving original AxiosError fields
     let message = error.response?.data?.message || error.message || 'An error occurred';
-    if (error.response?.status === 401) {
-      message = 'Your session has expired. Please log in again to save and submit.';
+    if (error.response?.status === 401 && !isAuthAttempt) {
+      message = 'Your session has expired. Please log in again to continue.';
     } else if (error.response?.status === 405) {
       message = 'Request method not allowed on this endpoint. Please check the requested API path.';
     } else if (error.code === 'ERR_NETWORK' || !error.response) {
       message = 'Unable to connect to SCHOLARO backend server. Please make sure the backend server is running and accessible.';
     }
-    return Promise.reject({ ...error, customMessage: message, message });
+    error.customMessage = message;
+    error.message = message;
+    return Promise.reject(error);
   }
 );
 

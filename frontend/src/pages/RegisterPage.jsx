@@ -15,18 +15,21 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.full_name.trim()) return setError('Please enter your full name');
-    if (!formData.email.trim()) return setError('Please enter your email address');
-    if (formData.mobile.length !== 10) return setError('Mobile number must be exactly 10 digits');
+    const cleanName = formData.full_name.trim();
+    const cleanEmail = formData.email.trim().toLowerCase();
+    const cleanMobile = formData.mobile.trim();
+    if (!cleanName) return setError('Please enter your full name');
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return setError('Please enter a valid email address');
+    if (!/^\d{10}$/.test(cleanMobile)) return setError('Mobile number must be exactly 10 digits');
     if (formData.password.length < 8) return setError('Password must be at least 8 characters long');
     if (formData.password !== formData.confirmPassword) return setError('Passwords do not match');
     setLoading(true);
     setError('');
     setSuccess('');
     try {
-      await authService.register(formData);
+      await authService.register({ ...formData, full_name: cleanName, email: cleanEmail, mobile: cleanMobile });
       setSuccess('Registration successful! Redirecting to login...');
-      setTimeout(() => navigate('/login'), 2000);
+      setTimeout(() => navigate('/login'), 1500);
     } catch (err) {
       console.error('Registration error:', err);
       const errMsg = err.customMessage || err.response?.data?.message || err.response?.data?.error || err.message || 'Registration failed. Please try again.';
@@ -45,10 +48,10 @@ export default function RegisterPage() {
           </div>
           {error && <Alert type="error" message={error} />}
           {success && <Alert type="success" message={success} />}
-          <form onSubmit={handleSubmit} action="javascript:void(0);">
+          <form onSubmit={handleSubmit}>
             <Input id="full_name" label="Full Name" value={formData.full_name} onChange={handleChange} required />
             <Input id="email" label="Email" type="email" value={formData.email} onChange={handleChange} required />
-            <Input id="mobile" label="Mobile" type="number" value={formData.mobile} onChange={handleChange} required />
+            <Input id="mobile" label="Mobile" type="tel" maxLength={10} value={formData.mobile} onChange={handleChange} required />
             <Input id="password" label="Password" type="password" value={formData.password} onChange={handleChange} required />
             <Input id="confirmPassword" label="Confirm Password" type="password" value={formData.confirmPassword} onChange={handleChange} required />
             <Button type="submit" disabled={loading} fullWidth className="submit-btn">

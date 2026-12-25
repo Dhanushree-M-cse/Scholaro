@@ -1,5 +1,32 @@
 const { pool } = require('../config/db');
 const { success, error } = require('../utils/responseHelper');
+const { isValidUrl } = require('../utils/urlSanitizer');
+
+const ALLOWED_SCHOLARSHIP_COLS = [
+  'name', 'provider', 'category', 'student_type', 'description',
+  'education_level', 'benefits', 'required_documents', 'guidelines',
+  'official_url', 'application_url', 'application_start', 'application_end', 'is_active'
+];
+
+const ALLOWED_CRITERIA_COLS = [
+  'min_age', 'max_age', 'gender', 'religion', 'community',
+  'tn_resident_required', 'state', 'district', 'education_level',
+  'study_mode', 'course_type', 'course', 'branch',
+  'min_tenth_pct', 'min_twelfth_pct', 'min_cgpa', 'backlog_allowed',
+  'max_annual_income', 'first_gen_required', 'disability_required',
+  'bank_account_required', 'dbt_required'
+];
+
+const pickAllowed = (obj, allowed) => {
+  const clean = {};
+  if (!obj || typeof obj !== 'object') return clean;
+  for (const [k, v] of Object.entries(obj)) {
+    if (allowed.includes(k) && v !== undefined) {
+      clean[k] = v === '' ? null : v;
+    }
+  }
+  return clean;
+};
 
 const getDashboard = async (req, res, next) => {
   try {
@@ -21,8 +48,10 @@ const getDashboard = async (req, res, next) => {
 
 const listScholarships = async (req, res, next) => {
   try {
-    const { page = 1, limit = 10, search, category } = req.query;
-    const offset = (page - 1) * limit;
+    const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const offset = (pageNum - 1) * limitNum;
+    const { search, category } = req.query;
     
     let query = 'SELECT * FROM scholarships WHERE 1=1';
     const params = [];
@@ -37,7 +66,7 @@ const listScholarships = async (req, res, next) => {
     }
     
     query += ' LIMIT ? OFFSET ?';
-    params.push(parseInt(limit), parseInt(offset));
+    params.push(limitNum, offset);
     
     const [scholarships] = await pool.query(query, params);
     
@@ -47,8 +76,6 @@ const listScholarships = async (req, res, next) => {
   }
 };
 
-const { isValidUrl } = require('../utils/urlSanitizer');
-
 const createScholarship = async (req, res, next) => {
   try {
     const { name, provider, category, description, education_level, benefits, required_documents, guidelines, official_url, application_url, application_start, application_end, is_active, criteria } = req.body;
@@ -57,8 +84,8 @@ const createScholarship = async (req, res, next) => {
       return error(res, 'Name, provider, and category are required');
     }
     
-    const finalOfficialUrl = official_url || application_url || null;
-    const finalApplicationUrl = application_url || official_url || null;
+    const finalOfficialUrl = (official_url || application_url || '').trim() || null;
+    const finalApplicationUrl = (application_url || official_url || '').trim() || null;
 
     if (finalOfficialUrl && !isValidUrl(finalOfficialUrl)) {
       return error(res, 'Official Website URL must be a valid HTTP or HTTPS URL');
@@ -71,15 +98,30 @@ const createScholarship = async (req, res, next) => {
       `INSERT INTO scholarships 
       (name, provider, category, description, education_level, benefits, required_documents, guidelines, official_url, application_url, application_start, application_end, is_active) 
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [name, provider, category, description, education_level || 'undergraduate', benefits, required_documents, guidelines, finalOfficialUrl, finalApplicationUrl, application_start, application_end, is_active ?? 1]
+      [
+        name.trim(),
+        provider.trim(),
+        category,
+        description || null,
+        education_level || 'undergraduate',
+        benefits || null,
+        required_documents || null,
+        guidelines || null,
+        finalOfficialUrl,
+        finalApplicationUrl,
+        application_start || null,
+        application_end || null,
+        is_active ?? 1
+      ]
     );
     
     const scholarshipId = result.insertId;
+    const cleanCriteria = pickAllowed(criteria, ALLOWED_CRITERIA_COLS);
     
-    if (criteria && Object.keys(criteria).length > 0) {
-      const keys = Object.keys(criteria);
+    if (Object.keys(cleanCriteria).length > 0) {
+      const keys = Object.keys(cleanCriteria);
       const placeholders = keys.map(() => '?').join(',');
-      const values = [scholarshipId, ...Object.values(criteria)];
+      const values = [scholarshipId, ...Object.values(cleanCriteria)];
       await pool.query(
         `INSERT INTO scholarship_criteria (scholarship_id, ${keys.join(',')}) VALUES (?, ${placeholders})`,
         values
@@ -112,7 +154,9 @@ const getScholarship = async (req, res, next) => {
 const updateScholarship = async (req, res, next) => {
   try {
     const scholarshipId = req.params.id;
-    const { criteria, ...scholarshipData } = req.body;
+    const { criteria, ...rawScholarshipData } = req.body;
+    const scholarshipData = pickAllowed(rawScholarshipData, ALLOWED_SCHOLARSHIP_COLS);
+    const cleanCriteria = pickAllowed(criteria, ALLOWED_CRITERIA_COLS);
     
     if (scholarshipData.official_url && !isValidUrl(scholarshipData.official_url)) {
       return error(res, 'Official Website URL must be a valid HTTP or HTTPS URL');
@@ -128,15 +172,22 @@ const updateScholarship = async (req, res, next) => {
       await pool.query(`UPDATE scholarships SET ${updateStr} WHERE id = ?`, values);
     }
     
-    if (criteria && Object.keys(criteria).length > 0) {
-      const keys = Object.keys(criteria);
-      const updateStr = keys.map(k => `${k}=VALUES(${k})`).join(',');
-      const placeholders = keys.map(() => '?').join(',');
-      const values = [scholarshipId, ...Object.values(criteria)];
-      await pool.query(
-        `INSERT INTO scholarship_criteria (scholarship_id, ${keys.join(',')}) VALUES (?, ${placeholders}) ON DUPLICATE KEY UPDATE ${updateStr}`,
-        values
-      );
+    if (Object.keys(cleanCriteria).length > 0) {
+      const [existingCriteria] = await pool.query('SELECT id FROM scholarship_criteria WHERE scholarship_id = ?', [scholarshipId]);
+      const keys = Object.keys(cleanCriteria);
+      if (existingCriteria.length > 0) {
+        const updateStr = keys.map(k => `${k}=?`).join(',');
+        await pool.query(
+          `UPDATE scholarship_criteria SET ${updateStr} WHERE scholarship_id = ?`,
+          [...Object.values(cleanCriteria), scholarshipId]
+        );
+      } else {
+        const placeholders = keys.map(() => '?').join(',');
+        await pool.query(
+          `INSERT INTO scholarship_criteria (scholarship_id, ${keys.join(',')}) VALUES (?, ${placeholders})`,
+          [scholarshipId, ...Object.values(cleanCriteria)]
+        );
+      }
     }
     
     return success(res, null, 'Scholarship updated successfully');
@@ -157,8 +208,10 @@ const deleteScholarship = async (req, res, next) => {
 
 const listStudents = async (req, res, next) => {
   try {
-    const { page = 1, limit = 10, search } = req.query;
-    const offset = (page - 1) * limit;
+    const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const offset = (pageNum - 1) * limitNum;
+    const { search } = req.query;
     
     let query = "SELECT id, full_name, email, mobile, is_active, created_at FROM users WHERE role = 'student'";
     const params = [];
@@ -169,7 +222,7 @@ const listStudents = async (req, res, next) => {
     }
     
     query += ' LIMIT ? OFFSET ?';
-    params.push(parseInt(limit), parseInt(offset));
+    params.push(limitNum, offset);
     
     const [students] = await pool.query(query, params);
     

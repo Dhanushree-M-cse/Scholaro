@@ -3,37 +3,52 @@ const jwt = require('jsonwebtoken');
 const { pool } = require('../config/db');
 const { success, error } = require('../utils/responseHelper');
 
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || !secret.trim()) {
+    return null;
+  }
+  return secret;
+};
+
 const register = async (req, res, next) => {
   try {
-    const { full_name, name, email, mobile, password, role = 'student' } = req.body;
-    const user_name = full_name || name;
+    const { full_name, name, email, mobile, password } = req.body;
+    const user_name = String(full_name || name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanMobile = String(mobile || '').trim();
+    const role = 'student';
     
-    if (!user_name || !email || !mobile || !password) {
+    if (!user_name || !cleanEmail || !cleanMobile || !password) {
       return error(res, 'Please provide all required fields');
     }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return error(res, 'Please provide a valid email address');
+    }
     
-    if (mobile.length !== 10) {
+    if (!/^\d{10}$/.test(cleanMobile)) {
       return error(res, 'Mobile must be 10 digits');
     }
     
-    if (password.length < 8) {
+    if (String(password).length < 8) {
       return error(res, 'Password must be at least 8 characters');
     }
 
-    const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [email]);
+    const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [cleanEmail]);
     if (existing.length > 0) {
       return error(res, 'User with this email already exists', 409);
     }
 
     const salt = await bcrypt.genSalt(10);
-    const password_hash = await bcrypt.hash(password, salt);
+    const password_hash = await bcrypt.hash(String(password), salt);
 
     const [result] = await pool.query(
       'INSERT INTO users (full_name, email, mobile, password_hash, role) VALUES (?, ?, ?, ?, ?)',
-      [user_name, email, mobile, password_hash, role]
+      [user_name, cleanEmail, cleanMobile, password_hash, role]
     );
 
-    const user = { id: result.insertId, full_name: user_name, name: user_name, email, mobile, role };
+    const user = { id: result.insertId, full_name: user_name, name: user_name, email: cleanEmail, mobile: cleanMobile, role };
     return success(res, user, 'Registration successful', 201);
   } catch (err) {
     next(err);
@@ -42,13 +57,19 @@ const register = async (req, res, next) => {
 
 const login = async (req, res, next) => {
   try {
+    const jwtSecret = getJwtSecret();
+    if (!jwtSecret) {
+      return error(res, 'Server authentication is not configured (missing JWT_SECRET).', 500);
+    }
+
     const { email, password } = req.body;
+    const cleanEmail = String(email || '').trim().toLowerCase();
     
-    if (!email || !password) {
+    if (!cleanEmail || !password) {
       return error(res, 'Please provide email and password');
     }
 
-    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email]);
+    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
     if (rows.length === 0) {
       return error(res, 'Invalid email or password', 401);
     }
@@ -58,14 +79,14 @@ const login = async (req, res, next) => {
       return error(res, 'Account is inactive', 403);
     }
 
-    const isMatch = await bcrypt.compare(password, user.password_hash);
+    const isMatch = await bcrypt.compare(String(password), user.password_hash);
     if (!isMatch) {
       return error(res, 'Invalid email or password', 401);
     }
 
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET,
+      jwtSecret,
       { expiresIn: '30d' }
     );
 
@@ -78,13 +99,19 @@ const login = async (req, res, next) => {
 
 const adminLogin = async (req, res, next) => {
   try {
+    const jwtSecret = getJwtSecret();
+    if (!jwtSecret) {
+      return error(res, 'Server authentication is not configured (missing JWT_SECRET).', 500);
+    }
+
     const { email, password } = req.body;
+    const cleanEmail = String(email || '').trim().toLowerCase();
     
-    if (!email || !password) {
+    if (!cleanEmail || !password) {
       return error(res, 'Please provide email and password');
     }
 
-    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email]);
+    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [cleanEmail]);
     if (rows.length === 0) {
       return error(res, 'Invalid email or password', 401);
     }
@@ -98,14 +125,14 @@ const adminLogin = async (req, res, next) => {
       return error(res, 'Account is inactive', 403);
     }
 
-    const isMatch = await bcrypt.compare(password, user.password_hash);
+    const isMatch = await bcrypt.compare(String(password), user.password_hash);
     if (!isMatch) {
       return error(res, 'Invalid email or password', 401);
     }
 
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET,
+      jwtSecret,
       { expiresIn: '30d' }
     );
 
@@ -118,6 +145,11 @@ const adminLogin = async (req, res, next) => {
 
 const refreshToken = async (req, res, next) => {
   try {
+    const jwtSecret = getJwtSecret();
+    if (!jwtSecret) {
+      return error(res, 'Server authentication is not configured (missing JWT_SECRET).', 500);
+    }
+
     let token = req.body?.token;
     if (!token && req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
       token = req.headers.authorization.split(' ')[1];
@@ -130,7 +162,7 @@ const refreshToken = async (req, res, next) => {
     // Verify token signature with ignoreExpiration: true so expired tokens from this server can be renewed
     let decoded;
     try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET, { ignoreExpiration: true });
+      decoded = jwt.verify(token, jwtSecret, { ignoreExpiration: true });
     } catch (err) {
       return error(res, 'Invalid token signature', 401);
     }
@@ -153,7 +185,7 @@ const refreshToken = async (req, res, next) => {
     // Issue a fresh 30-day token
     const newToken = jwt.sign(
       { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET,
+      jwtSecret,
       { expiresIn: '30d' }
     );
 

@@ -2,6 +2,11 @@ const jwt = require('jsonwebtoken');
 const { error } = require('../utils/responseHelper');
 
 const protect = (req, res, next) => {
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret || !jwtSecret.trim()) {
+    return error(res, 'Server authentication is not configured (missing JWT_SECRET).', 500);
+  }
+
   let token;
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     token = req.headers.authorization.split(' ')[1];
@@ -12,7 +17,7 @@ const protect = (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, jwtSecret);
     req.user = decoded; // { id, email, role }
     next();
   } catch (err) {
@@ -25,7 +30,7 @@ const protect = (req, res, next) => {
 
 const restrictTo = (...roles) => {
   return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
+    if (!req.user || !roles.includes(req.user.role)) {
       return error(res, 'You do not have permission to perform this action', 403);
     }
     next();

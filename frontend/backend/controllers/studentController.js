@@ -160,7 +160,14 @@ const getResults = async (req, res, next) => {
       return success(res, [], 'No eligibility results found');
     }
     
-    const results = JSON.parse(rows[0].results_json);
+    let results = [];
+    try {
+      results = typeof rows[0].results_json === 'string'
+        ? JSON.parse(rows[0].results_json)
+        : (rows[0].results_json || []);
+    } catch {
+      results = [];
+    }
     return success(res, results, 'Latest eligibility results fetched');
   } catch (err) {
     next(err);

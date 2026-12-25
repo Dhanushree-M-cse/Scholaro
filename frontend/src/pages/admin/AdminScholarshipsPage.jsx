@@ -1,29 +1,43 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
-import { Table, Button, SearchBar, ConfirmDialog } from '../../components';
+import { useAuth } from '../../context/AuthContext';
+import { Table, Button, SearchBar, ConfirmDialog, Alert } from '../../components';
 
 export default function AdminScholarshipsPage() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [deleteId, setDeleteId] = useState(null);
+  const { logout } = useAuth();
   const navigate = useNavigate();
 
   const fetchSchol = () => {
     setLoading(true);
+    setError('');
     api.get('/admin/scholarships', { params: { search } }).then(res => {
-      setData(res.data); setLoading(false);
-    }).catch(() => setLoading(false));
+      setData(Array.isArray(res.data) ? res.data : []);
+      setLoading(false);
+    }).catch((err) => {
+      setError(err.customMessage || err.message || 'Failed to load scholarships.');
+      setData([]);
+      setLoading(false);
+    });
   };
 
   useEffect(() => { fetchSchol(); }, [search]);
 
   const handleDelete = async () => {
-    if(deleteId) {
-      await api.delete(`/admin/scholarships/${deleteId}`);
-      setDeleteId(null);
-      fetchSchol();
+    if (deleteId) {
+      try {
+        await api.delete(`/admin/scholarships/${deleteId}`);
+        setDeleteId(null);
+        fetchSchol();
+      } catch (err) {
+        setError(err.customMessage || err.message || 'Failed to deactivate scholarship.');
+        setDeleteId(null);
+      }
     }
   };
 
@@ -49,12 +63,14 @@ export default function AdminScholarshipsPage() {
           <Link to="/admin/scholarships" className="active">Scholarships</Link>
           <Link to="/admin/students">Students</Link>
         </nav>
+        <button className="logout-btn" onClick={() => { logout(); navigate('/admin/login'); }}>Logout</button>
       </aside>
       <main className="admin-main">
         <div style={{display:'flex',justifyContent:'space-between',marginBottom:'24px'}}>
           <h1>Manage Scholarships</h1>
           <Button onClick={() => navigate('/admin/scholarships/create')}>Add Scholarship</Button>
         </div>
+        {error && <div className="mb-4"><Alert type="error" message={error} /></div>}
         <div style={{marginBottom:'24px', maxWidth:'400px'}}>
           <SearchBar value={search} onChange={setSearch} placeholder="Search by name..." />
         </div>

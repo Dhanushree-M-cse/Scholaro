@@ -30,8 +30,19 @@ export const AuthProvider = ({ children }) => {
         setUser(e.detail.user);
       }
     };
+    const handleCleared = () => {
+      setToken(null);
+      setUser(null);
+      localStorage.removeItem('scholaro_token');
+      localStorage.removeItem('scholaro_user');
+      delete api.defaults.headers.common['Authorization'];
+    };
     window.addEventListener('scholaro_session_refreshed', handleRefresh);
-    return () => window.removeEventListener('scholaro_session_refreshed', handleRefresh);
+    window.addEventListener('scholaro_session_cleared', handleCleared);
+    return () => {
+      window.removeEventListener('scholaro_session_refreshed', handleRefresh);
+      window.removeEventListener('scholaro_session_cleared', handleCleared);
+    };
   }, []);
 
 

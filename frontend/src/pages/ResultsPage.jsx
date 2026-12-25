@@ -9,17 +9,30 @@ import './ResultsPage.css';
 export default function ResultsPage() {
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [error, setError] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
     studentService.getResults().then(data => {
-      setResults(data || []);
+      setResults(Array.isArray(data) ? data : []);
       setLoading(false);
-    }).catch(() => setLoading(false));
+    }).catch((err) => {
+      setError(err.customMessage || err.message || 'Unable to load scholarship matches.');
+      setLoading(false);
+    });
   }, []);
 
   const handleSave = async (id) => {
-    await scholarshipService.saveScholarship(id).catch(() => {});
+    setError('');
+    setSaveMessage('');
+    try {
+      await scholarshipService.saveScholarship(id);
+      setSaveMessage('Scholarship saved to your list.');
+      setTimeout(() => setSaveMessage(''), 2500);
+    } catch (err) {
+      setError(err.customMessage || err.message || 'Unable to save scholarship.');
+    }
   };
 
   if (loading) return <div className="p-8 text-center"><Loading text="Loading scholarship matches..." /></div>;
@@ -31,6 +44,8 @@ export default function ResultsPage() {
         breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Results', href: '/results' }]}
       />
       <div className="results-container">
+        {error && <div className="mb-4"><Alert type="error" message={error} /></div>}
+        {saveMessage && <div className="mb-4"><Alert type="success" message={saveMessage} /></div>}
         <Alert type="info" message="These scholarship matches are calculated automatically based on your eligibility profile. Click 'Apply on Official Website →' to visit the verified official source." />
 
         {results.length === 0 ? (
@@ -55,8 +70,8 @@ export default function ResultsPage() {
                     <div className="result-card-header">
                       <div>
                         <div className="badge-row">
-                          <StatusBadge status={scholarship.category === 'tn_government' ? 'primary' : 'secondary'} label={categoryLabel} />
-                          <StatusBadge status={res.is_eligible ? 'success' : 'warning'} label={res.is_eligible ? 'Eligible' : 'Potential Match'} />
+                          <StatusBadge status={scholarship.category === 'tn_government' ? 'recommended' : 'info'} label={categoryLabel} />
+                          <StatusBadge status={res.is_eligible ? 'eligible' : 'pending'} label={res.is_eligible ? 'Eligible' : 'Potential Match'} />
                         </div>
                         <h3>{scholarship.name || res.name}</h3>
                         <p className="provider">Provider: {scholarship.provider || res.provider}</p>

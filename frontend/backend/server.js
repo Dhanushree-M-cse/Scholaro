@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
+const path = require('path');
 const { testConnection } = require('./config/db');
 
 // Route imports
@@ -63,7 +64,9 @@ const corsOptions = {
       }
     } catch {}
 
-    return callback(new Error(`CORS: Origin ${origin} not allowed`));
+    const corsErr = new Error(`CORS: Origin ${origin} not allowed`);
+    corsErr.statusCode = 403;
+    return callback(corsErr);
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
@@ -78,7 +81,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Serve uploads: internal only
-app.use('/uploads', express.static('uploads'));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // API Routes (mounted with /api prefix)
 app.use('/api', healthRoutes);
@@ -95,23 +98,12 @@ app.use('/scholarships', scholarshipRoutes);
 app.use('/admin', adminRoutes);
 
 // Direct register and login aliases
-app.options('/api/register', (req, res) => res.sendStatus(200));
-app.options('/api/register/', (req, res) => res.sendStatus(200));
 app.post('/api/register', authController.register);
 app.post('/api/register/', authController.register);
-
-app.options('/register', (req, res) => res.sendStatus(200));
-app.options('/register/', (req, res) => res.sendStatus(200));
 app.post('/register', authController.register);
 app.post('/register/', authController.register);
-
-app.options('/api/login', (req, res) => res.sendStatus(200));
-app.options('/api/login/', (req, res) => res.sendStatus(200));
 app.post('/api/login', authController.login);
 app.post('/api/login/', authController.login);
-
-app.options('/login', (req, res) => res.sendStatus(200));
-app.options('/login/', (req, res) => res.sendStatus(200));
 app.post('/login', authController.login);
 app.post('/login/', authController.login);
 

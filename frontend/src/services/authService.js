@@ -1,52 +1,58 @@
 import api from './api';
 import { clientStorage } from './clientStorage';
 
+const isBackendUnavailable = (err) => {
+  const status = err?.response?.status;
+  return !err?.response || status === 404 || status === 502 || status === 503 || status === 504;
+};
+
 export const authService = {
   register: async (data) => {
     const payload = {
-      name: data.full_name || data.name,
-      full_name: data.full_name || data.name,
-      email: data.email,
-      mobile: data.mobile,
+      name: String(data.full_name || data.name || '').trim(),
+      full_name: String(data.full_name || data.name || '').trim(),
+      email: String(data.email || '').trim().toLowerCase(),
+      mobile: String(data.mobile || '').trim(),
       password: data.password,
     };
     try {
       const res = await api.post('/auth/register', payload);
       return res.data;
     } catch (err) {
-      // Standalone frontend fallback on Vercel
+      if (!isBackendUnavailable(err)) throw err;
+      // Standalone frontend fallback only when backend is unreachable
       const fallback = clientStorage.registerUser(payload);
       return { success: true, data: fallback, ...fallback };
     }
   },
   login: async (data) => {
+    const payload = {
+      email: String(data.email || '').trim().toLowerCase(),
+      password: data.password,
+    };
     try {
-      const res = await api.post('/auth/login', data);
+      const res = await api.post('/auth/login', payload);
       return res.data;
     } catch (err) {
-      // Standalone frontend fallback on Vercel
-      const fallback = clientStorage.loginUser(data);
+      if (!isBackendUnavailable(err)) throw err;
+      // Standalone frontend fallback only when backend is unreachable
+      const fallback = clientStorage.loginUser(payload);
       return { success: true, data: fallback, ...fallback };
     }
   },
   adminLogin: async (data) => {
-    try {
-      const res = await api.post('/auth/admin-login', data);
-      return res.data;
-    } catch (err) {
-      // Standalone frontend fallback on Vercel
-      const fallback = clientStorage.loginUser({ ...data, email: 'admin@scholaro.dev' });
-      return { success: true, data: fallback, ...fallback };
-    }
+    const payload = {
+      email: String(data.email || '').trim().toLowerCase(),
+      password: data.password,
+    };
+    // Never fall back to a mock admin session — always require real backend auth
+    const res = await api.post('/auth/admin-login', payload);
+    return res.data;
   },
   refreshToken: async () => {
-    try {
-      const res = await api.post('/auth/refresh-token');
-      return res.data;
-    } catch (err) {
-      const token = 'mock_jwt_' + Date.now();
-      return { success: true, data: { token } };
-    }
+    // Never fabricate a fake token on refresh failure
+    const res = await api.post('/auth/refresh-token');
+    return res.data;
   },
 };
 

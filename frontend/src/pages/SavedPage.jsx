@@ -53,7 +53,7 @@ export default function SavedPage() {
               return (
                 <Card key={scholarshipId}>
                   <CardBody>
-                    <StatusBadge status="primary" label={category.replace(/_/g, ' ')} />
+                    <StatusBadge status="saved" label={category.replace(/_/g, ' ')} />
                     <h3 style={{ marginTop: '8px' }}>{name}</h3>
                     <p className="provider">{provider}</p>
                     <div className="card-actions mt-4">
