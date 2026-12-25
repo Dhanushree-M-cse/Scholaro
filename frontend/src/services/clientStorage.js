@@ -354,19 +354,61 @@ export const clientStorage = {
   // Profile & Eligibility
   getProfile() {
     try {
+      let currentUser = null;
+      try {
+        const uRaw = localStorage.getItem('scholaro_user');
+        if (uRaw) currentUser = JSON.parse(uRaw);
+      } catch {}
+
+      const submittedRaw = localStorage.getItem('scholaro_submitted_profile');
+      if (submittedRaw) {
+        const p = JSON.parse(submittedRaw);
+        const sections = [p.personal, p.community, p.academic, p.performance, p.financial, p.bank].filter(Boolean).length;
+        return {
+          full_name: p.personal?.full_name || currentUser?.full_name || '',
+          email: p.personal?.email || currentUser?.email || '',
+          mobile: p.personal?.mobile || currentUser?.mobile || '',
+          personal: p.personal || null,
+          community: p.community || null,
+          academic: p.academic || null,
+          performance: p.performance || null,
+          financial: p.financial || null,
+          bank: p.bank || null,
+          profile_completion: Math.round((sections / 6) * 100)
+        };
+      }
+
       const raw = localStorage.getItem('scholaro_eligibility_draft_v3');
       if (raw) {
         const d = JSON.parse(raw);
+        const has = (obj) => obj && Object.values(obj).some(v => v !== '' && v !== null && v !== undefined);
+        const sections = [d.step1, d.step2, d.step3, d.step4, d.step5, d.step6].filter(has).length;
         return {
-          full_name: d.step1?.full_name || '',
-          email: d.step1?.email || '',
-          mobile: d.step1?.mobile || '',
-          personal: d.step1,
-          community: d.step2,
-          academic: d.step3,
-          performance: d.step4,
-          financial: d.step5,
-          bank: d.step6
+          full_name: d.step1?.full_name || currentUser?.full_name || '',
+          email: d.step1?.email || currentUser?.email || '',
+          mobile: d.step1?.mobile || currentUser?.mobile || '',
+          personal: d.step1 || null,
+          community: d.step2 || null,
+          academic: d.step3 || null,
+          performance: d.step4 || null,
+          financial: d.step5 || null,
+          bank: d.step6 || null,
+          profile_completion: Math.round((sections / 6) * 100)
+        };
+      }
+
+      if (currentUser) {
+        return {
+          full_name: currentUser.full_name || currentUser.name || '',
+          email: currentUser.email || '',
+          mobile: currentUser.mobile || '',
+          personal: null,
+          community: null,
+          academic: null,
+          performance: null,
+          financial: null,
+          bank: null,
+          profile_completion: 0
         };
       }
     } catch {}
@@ -375,6 +417,7 @@ export const clientStorage = {
   saveEligibility(payload) {
     const matches = runMatchingEngine(payload);
     try {
+      localStorage.setItem('scholaro_submitted_profile', JSON.stringify(payload));
       localStorage.setItem('scholaro_matched_results', JSON.stringify(matches));
     } catch {}
     return matches;

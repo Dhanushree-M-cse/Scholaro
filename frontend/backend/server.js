@@ -83,29 +83,44 @@ app.use(express.urlencoded({ extended: true }));
 // Serve uploads: internal only
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// API Routes (mounted with /api prefix)
+// Fail fast with 503 (instead of hanging/500) when Cloud MySQL env vars are not configured
+const requireDbConfig = (req, res, next) => {
+  const dbConfigured = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.DB_NAME);
+  if (!dbConfigured) {
+    return res.status(503).json({
+      success: false,
+      code: 'DB_NOT_CONFIGURED',
+      message: 'Cloud database is not configured on this deployment.'
+    });
+  }
+  next();
+};
+
+// Health routes (always available even without DB)
 app.use('/api', healthRoutes);
-app.use('/api/auth', authRoutes);
-app.use('/api/student', studentRoutes);
-app.use('/api/scholarships', scholarshipRoutes);
-app.use('/api/admin', adminRoutes);
+app.use('/', healthRoutes);
+
+// API Routes (mounted with /api prefix)
+app.use('/api/auth', requireDbConfig, authRoutes);
+app.use('/api/student', requireDbConfig, studentRoutes);
+app.use('/api/scholarships', requireDbConfig, scholarshipRoutes);
+app.use('/api/admin', requireDbConfig, adminRoutes);
 
 // Direct Aliases (mounted without /api prefix for Vercel serverless rewrites)
-app.use('/', healthRoutes);
-app.use('/auth', authRoutes);
-app.use('/student', studentRoutes);
-app.use('/scholarships', scholarshipRoutes);
-app.use('/admin', adminRoutes);
+app.use('/auth', requireDbConfig, authRoutes);
+app.use('/student', requireDbConfig, studentRoutes);
+app.use('/scholarships', requireDbConfig, scholarshipRoutes);
+app.use('/admin', requireDbConfig, adminRoutes);
 
 // Direct register and login aliases
-app.post('/api/register', authController.register);
-app.post('/api/register/', authController.register);
-app.post('/register', authController.register);
-app.post('/register/', authController.register);
-app.post('/api/login', authController.login);
-app.post('/api/login/', authController.login);
-app.post('/login', authController.login);
-app.post('/login/', authController.login);
+app.post('/api/register', requireDbConfig, authController.register);
+app.post('/api/register/', requireDbConfig, authController.register);
+app.post('/register', requireDbConfig, authController.register);
+app.post('/register/', requireDbConfig, authController.register);
+app.post('/api/login', requireDbConfig, authController.login);
+app.post('/api/login/', requireDbConfig, authController.login);
+app.post('/login', requireDbConfig, authController.login);
+app.post('/login/', requireDbConfig, authController.login);
 
 // Root route welcome message
 app.get('/', (req, res) => {
