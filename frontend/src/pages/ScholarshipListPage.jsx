@@ -63,8 +63,7 @@ export default function ScholarshipListPage() {
         {saveMessage && <div className="mb-4"><Alert type="success" message={saveMessage} /></div>}
         <div className="filters-bar">
           <SearchBar value={search} onChange={setSearch} placeholder="Search scholarships..." />
-          <Select id="cat_filter" value={category} onChange={e => setCategory(e.target.value)} options={[
-            { label: 'All Categories', value: '' },
+          <Select id="cat_filter" value={category} onChange={e => setCategory(e.target.value)} placeholder="All Categories" options={[
             { label: 'Tamil Nadu Government', value: 'tn_government' },
             { label: 'Central Government', value: 'central_government' },
             { label: 'Private', value: 'private' },

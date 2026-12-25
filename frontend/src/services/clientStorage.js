@@ -371,6 +371,21 @@ export function runMatchingEngine(profile = {}) {
   }).sort((a, b) => b.match_score - a.match_score);
 }
 
+// Deterministic local fingerprint for standalone browser-only mode (not server security)
+function localPasswordFingerprint(password, salt) {
+  const input = `${salt}:${String(password || '')}`;
+  let h1 = 0xdeadbeef ^ input.length;
+  let h2 = 0x41c6ce57 ^ input.length;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+
 // Client Storage API
 export const clientStorage = {
   // Users
@@ -384,54 +399,54 @@ export const clientStorage = {
   },
   registerUser({ full_name, name, email, mobile, password, role = 'student' }) {
     const users = this.getUsers();
-    const user_name = full_name || name;
-    const existing = users.find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (existing) {
-      const token = 'mock_jwt_' + existing.id + '_' + Date.now();
-      return { user: existing, token };
+    const user_name = String(full_name || name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanMobile = String(mobile || '').trim();
+    if (!user_name) throw new Error('Please enter your full name.');
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Please enter a valid email address.');
     }
+    if (!/^\d{10}$/.test(cleanMobile)) {
+      throw new Error('Mobile number must be exactly 10 digits.');
+    }
+    if (!password || String(password).length < 8) {
+      throw new Error('Password must be at least 8 characters long.');
+    }
+    const existing = users.find(u => u.email.toLowerCase() === cleanEmail);
+    if (existing) {
+      throw new Error('An account with this email already exists. Please log in instead.');
+    }
+    const salt = cleanEmail;
     const newUser = {
       id: Date.now(),
       full_name: user_name,
       name: user_name,
-      email,
-      mobile,
-      role
+      email: cleanEmail,
+      mobile: cleanMobile,
+      role,
+      password_fp: localPasswordFingerprint(password, salt)
     };
     users.push(newUser);
     try { localStorage.setItem('scholaro_users', JSON.stringify(users)); } catch {}
-    const token = 'mock_jwt_' + newUser.id + '_' + Date.now();
-    return { user: newUser, token };
+    const { password_fp, ...safeUser } = newUser;
+    const token = 'mock_jwt_' + safeUser.id + '_' + Date.now();
+    return { user: safeUser, token };
   },
   loginUser({ email, password }) {
     const cleanEmail = (email || '').trim().toLowerCase();
-    // Default demo student
-    if (cleanEmail === 'dhanushreemeyyar271@gmail.com' || cleanEmail === 'mail2mdhanu@gmail.com') {
-      const u = { id: 25, full_name: 'Dhanushree', name: 'Dhanushree', email: cleanEmail, role: 'student' };
-      return { user: u, token: 'mock_jwt_25_' + Date.now() };
-    }
-    // Default admin
-    if (cleanEmail === 'admin@scholaro.dev') {
-      const u = { id: 1, full_name: 'SCHOLARO Admin', name: 'SCHOLARO Admin', email: cleanEmail, role: 'admin' };
-      return { user: u, token: 'mock_jwt_1_' + Date.now() };
+    if (!cleanEmail || !password) {
+      throw new Error('Please enter both your email address and password.');
     }
     const users = this.getUsers();
     const found = users.find(u => u.email.toLowerCase() === cleanEmail);
-    if (found) {
-      return { user: found, token: 'mock_jwt_' + found.id + '_' + Date.now() };
+    if (!found) {
+      throw new Error('No account found for this email on this browser. Please register first.');
     }
-    // Auto-create on first login if not registered yet
-    const autoUser = {
-      id: Date.now(),
-      full_name: cleanEmail.split('@')[0],
-      name: cleanEmail.split('@')[0],
-      email: cleanEmail,
-      mobile: '9876543210',
-      role: 'student'
-    };
-    users.push(autoUser);
-    try { localStorage.setItem('scholaro_users', JSON.stringify(users)); } catch {}
-    return { user: autoUser, token: 'mock_jwt_' + autoUser.id + '_' + Date.now() };
+    if (found.password_fp && found.password_fp !== localPasswordFingerprint(password, cleanEmail)) {
+      throw new Error('Invalid email or password.');
+    }
+    const { password_fp, ...safeUser } = found;
+    return { user: safeUser, token: 'mock_jwt_' + safeUser.id + '_' + Date.now() };
   },
 
   // Profile & Eligibility

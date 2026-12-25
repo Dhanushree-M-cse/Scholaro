@@ -222,6 +222,8 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-6);
 }
 
 .footer-brand {
@@ -232,7 +234,9 @@ html, body {
 
 .footer-links {
   display: flex;
-  gap: var(--space-6);
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3) var(--space-6);
   list-style: none;
 }
 
@@ -240,9 +244,22 @@ html, body {
   color: #CBD5E1;
   text-decoration: none;
   font-size: var(--font-size-sm);
+  white-space: nowrap;
   transition: color var(--transition-fast);
 }
 
 .footer-links a:hover {
   color: #FFFFFF;
+}
+
+@media (max-width: 900px) {
+  .app-container {
+    padding: 0 var(--space-4);
+  }
+
+  .footer-content {
+    flex-direction: column;
+    text-align: center;
+    gap: var(--space-4);
+  }
 }

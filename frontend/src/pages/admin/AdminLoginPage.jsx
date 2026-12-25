@@ -29,7 +29,7 @@ export default function AdminLoginPage() {
       navigate('/admin/dashboard');
     } catch(err) {
       console.error('Admin login error:', err);
-      const errMsg = err.response?.data?.message || err.response?.data?.error || err.message || 'Admin login failed. Please check your credentials.';
+      const errMsg = err.customMessage || err.response?.data?.message || err.response?.data?.error || err.message || 'Admin login failed. Please check your credentials.';
       setError(errMsg);
     } finally {
       setLoading(false);

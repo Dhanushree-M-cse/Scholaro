@@ -59,7 +59,7 @@ export default function ResultsPage() {
             {results.map((res) => {
               const scholarship = res.scholarship || res;
               const officialUrl = res.officialUrl || res.official_url || scholarship.official_url || scholarship.officialUrl || scholarship.application_url;
-              const matchScore = res.match_score ?? res.matchPercentage ?? 100;
+              const matchScore = res.match_score ?? res.matchPercentage ?? 0;
               const categoryLabel = (scholarship.category || res.category || 'Government').replace('_', ' ').toUpperCase();
               const benefits = scholarship.benefits || res.benefits;
               const requiredDocs = scholarship.required_documents || res.required_documents;

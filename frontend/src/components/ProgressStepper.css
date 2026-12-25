@@ -13,24 +13,21 @@
 
 .stepper-step {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: flex-start;
   position: relative;
 }
 
-.stepper-step:last-child {
-  flex: 0 0 auto;
-}
-
 /* Connector line between steps */
 .stepper-connector {
   position: absolute;
-  left: -50%;
-  top: 18px;
-  width: 100%;
+  top: 17px;
+  left: calc(-50% + 18px);
+  right: calc(50% + 18px);
   height: 2px;
   background-color: var(--color-border);
-  transform: translateX(-50%);
+  z-index: 0;
 }
 
 .stepper-connector--filled {
@@ -52,6 +49,7 @@
 .stepper-circle {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   border-radius: 50%;
   display: flex;
   align-items: center;
